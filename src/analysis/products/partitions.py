@@ -15,7 +15,7 @@ import mmh3
 from upath import UPath
 
 PARTITIONS_PATH = "_meshmash/partitions.json"
-# The sidecar of a local bucketed table (cistern_layout_v1).
+# The sidecar of a local bucketed table (cave_layout_v1).
 LAYOUT_PATH = "_info/layout.json"
 
 

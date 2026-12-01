@@ -16,11 +16,13 @@
 			"path": "../../ssa-backlog"
 		},
 		{
-			"path": "../../cistern"
+			"path": "../../cavebear"
 		},
 		{
 			"path": "../../meshmash-benchmarks"
 		}
 	],
-	"settings": {}
+	"settings": {
+		"better-todo-tree.tree.scanMode": "current file"
+	}
 }

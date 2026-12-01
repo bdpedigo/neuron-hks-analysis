@@ -38,7 +38,7 @@ def _source(path, n_files=3, rows_per_file=200):
     return pl.read_delta(str(path))
 
 
-def test_bucket_matches_the_cistern_vector():
+def test_bucket_matches_the_cavebear_vector():
     assert hash_partition(34, 16) == 3
 
 
@@ -59,7 +59,7 @@ def test_build_keeps_the_rows_on_sorted_buckets(tmp_path):
 
     layout = json.loads((out / LAYOUT_PATH).read_text())
     assert layout == {
-        "@type": "cistern_layout_v1",
+        "@type": "cave_layout_v1",
         "transforms": [
             {
                 "name": BUCKET_COLUMN,

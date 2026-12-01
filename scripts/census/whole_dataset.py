@@ -17,9 +17,7 @@ import polars as pl
 import seaborn as sns
 from matplotlib import ticker
 from scipy.stats import lognorm, pearsonr
-from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.metrics import classification_report
-from sklearn.preprocessing import QuantileTransformer
 
 from analysis import (
     CELL_TYPE_PALETTE,
@@ -29,7 +27,7 @@ from analysis import (
     set_matplotlib_theme,
     synapse_size_nm3,
 )
-from analysis.census_inputs import glue, out_path, post_cells
+from analysis.census_inputs import LDA_FEATURES, glue, lda_broad_type, out_path, post_cells
 from analysis.io import CELL_TYPE_CATEGORIES
 from analysis.plots import remapper
 
@@ -104,38 +102,16 @@ for col in ["post_total_known_synapses", "pre_total_known_synapses"]:
     )
 
 # %% LDA CHECK: DO THE INPUT FEATURES SEPARATE THE CURATED E AND I CELLS?
-features = [
-    "post_p_spine_synapse",
-    "post_p_shaft_synapse",
-    "post_p_soma_synapse",
-    "post_mean_spine_inputs",
-    "post_p_spine_site_is_multi",
-    "post_p_spine_synapse_is_multi",
-    "nuc_volume",
-]
-X = cells[features]
-mask = X.notna().all(axis=1)
+cells["broad_type_lda_prediction"] = lda_broad_type(cells)
 train = cells[
-    mask & cells["is_column"] & cells["broad_type"].isin(["excitatory", "inhibitory"])
+    cells[LDA_FEATURES].notna().all(axis=1)
+    & cells["is_column"]
+    & cells["broad_type"].isin(["excitatory", "inhibitory"])
 ]
-
-# NOTE: `subsample` defaults to 10,000 and there are about 75,000 cells, so an
-# unseeded transformer draws a different sample every run. That moves the LDA boundary
-# below, which flips a few borderline cells in the `broad_type_lda_prediction` filters,
-# which moves the S6 Pearson values in the second decimal. Pin the seed so a re-run
-# reproduces the published numbers.
-transformer = QuantileTransformer(output_distribution="normal", random_state=0)
-transformer.fit(X[mask])
-lda = LinearDiscriminantAnalysis()
-lda.fit(transformer.transform(train[features]), train["broad_type"].astype(str))
 print(
     classification_report(
-        train["broad_type"].astype(str),
-        lda.predict(transformer.transform(train[features])),
+        train["broad_type"].astype(str), train["broad_type_lda_prediction"]
     )
-)
-cells.loc[mask, "broad_type_lda_prediction"] = lda.predict(
-    transformer.transform(X[mask])
 )
 disagree = cells["broad_type"].astype(str) != cells["broad_type_lda_prediction"]
 print(

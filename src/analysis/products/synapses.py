@@ -7,8 +7,8 @@ on `bucket[256]` of `post_pt_root_id` (Iceberg's bucket transform, as in
 bucket `b` is in copy bucket `b % 256`. It keeps only the columns the analysis
 reads, and its Delta log holds one version.
 
-The layout is in `_info/layout.json`, in the draft cistern format
-(`cistern/docs/specs/layout.md`).
+The layout is in `_info/layout.json`, in the draft cavebear format
+(`cavebear/docs/specs/layout.md`).
 """
 
 import json
@@ -240,7 +240,7 @@ def squash_history(path: Path) -> None:
 
 def _write_layout(path: Path, n_buckets: int) -> None:
     layout = {
-        "@type": "cistern_layout_v1",
+        "@type": "cave_layout_v1",
         "transforms": [
             {
                 "name": BUCKET_COLUMN,

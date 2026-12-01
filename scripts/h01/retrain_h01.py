@@ -729,9 +729,6 @@ axs[0, 2].legend(
     frameon=False,
     title="Training synapses from H01",
 )
-fig.suptitle(
-    f"H01 validation cohort ({len(validation):,} synapses, mean of {DIET_REPEATS} repeats)"
-)
 save_matplotlib_figure(fig, "validation_diet", subfolder=SUBFOLDER)
 
 # %%

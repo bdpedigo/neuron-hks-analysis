@@ -399,6 +399,89 @@ Tables.register(
 )
 
 
+def _mean_and_log_mean(value: str, name: str) -> list[pl.Expr]:
+    return [
+        pl.col(value).mean().alias(f"mean_{name}"),
+        pl.col(value).log().mean().alias(f"mean_log_{name}"),
+    ]
+
+
+def _single_input_spine_synapses(part: pl.LazyFrame) -> pl.LazyFrame:
+    """Per post root, the count and mean sizes of the spine synapses of `part` on the
+    single-input unitary spines (see `build_post_spine_aggregation`)."""
+    return (
+        part.filter(
+            pl.col("tag") == "spine",
+            pl.col("spine_unitary_pred_label") == "unitary",
+            pl.col("spine_n_pre_root_ids") == 1,
+            pl.col("spine_size_nm3") > 0,
+        )
+        .group_by("post_pt_root_id")
+        .agg(
+            pl.len().alias("single_input_spine_synapses"),
+            *_mean_and_log_mean("size", "single_input_spine_synapse_size"),
+        )
+    )
+
+
+def build_post_spine_aggregation() -> pl.LazyFrame:
+    """A unitary spine is a structure that the unitary-spine model calls one spine
+    (`unitary_pred_label`), with a synapse and a volume. It is single-input if one
+    presynaptic root makes all its synapses (`n_pre_root_ids`). On a unitary spine,
+    `is_multi` is the same as two or more presynaptic roots."""
+    roots = Tables["cell_info"].lazy().select("pt_root_id").collect()["pt_root_id"]
+    in_roots = pl.col("post_pt_root_id").is_in(roots.implode())
+    single = pl.col("n_pre_root_ids") == 1
+    spines = (
+        Tables["spine_census_features"]
+        .lazy()
+        .filter(
+            in_roots,
+            pl.col("unitary_pred_label") == "unitary",
+            pl.col("n_synapses") >= 1,
+            pl.col("size_nm3") > 0,
+        )
+        .group_by("post_pt_root_id")
+        .agg(
+            pl.len().alias("unitary_spines"),
+            *_mean_and_log_mean("size_nm3", "unitary_spine_volume"),
+            pl.col("is_multi").mean().alias("p_unitary_spine_is_multi"),
+            single.sum().alias("single_input_spines"),
+            pl.col("size_nm3").filter(single).mean().alias("mean_single_input_spine_volume"),
+            pl.col("size_nm3")
+            .filter(single)
+            .log()
+            .mean()
+            .alias("mean_log_single_input_spine_volume"),
+        )
+        .collect(engine="streaming")
+    )
+    synapses = census_synapses(in_roots, then=_single_input_spine_synapses)
+    return (
+        spines.join(synapses, on="post_pt_root_id", how="left")
+        .with_columns(pl.col("single_input_spine_synapses").fill_null(0))
+        .rename(lambda name: name if name == "post_pt_root_id" else f"post_{name}")
+        .sort("post_pt_root_id")
+        .lazy()
+    )
+
+
+Tables.register(
+    "post_spine_aggregation",
+    description=(
+        "One row per root of `cell_info` with a unitary spine, at the `census` "
+        "cutoff: the `post_*` count, mean volume (nm³), mean log volume and share "
+        "of multi-input spines of its unitary spines, the count and mean volumes of "
+        "its single-input unitary spines, and the count and mean sizes of the spine "
+        "synapses on those. A unitary spine has a synapse and a volume. A "
+        "single-input spine has one presynaptic root. The synapse sizes are in the "
+        "units of `microns_synapses`, as in `post_aggregation`. The logs are natural."
+    ),
+    build=build_post_spine_aggregation,
+    cache_params=lambda: _cache_keys("cell_info", *GRAIN_TABLES),
+)
+
+
 def build_proofread_pre_synapses() -> pl.LazyFrame:
     synapses = census_synapses(pl.col("pre_pt_root_id").is_in(_root_ids("is_proofread")))
     return annotate_synapses(synapses).lazy()

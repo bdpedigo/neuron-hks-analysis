@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 from matplotlib.collections import LineCollection
+from scipy.stats import pearsonr
 
 from .colors import CELL_TYPE_PALETTE, COMPARTMENT_PALETTE_MUTED_HEX
 from .io import CELL_TYPE_CATEGORIES
@@ -332,6 +333,73 @@ def filter_and_bin(data, y, use_quantiles=True, trim_quantiles=(0.01, 0.99), n_b
     return data, bins
 
 
+def hide_count_axis(ax, vertical: bool = False) -> None:
+    """Drop the spine, ticks and label of the count axis of a histogram on `ax`."""
+    ax.spines["bottom" if vertical else "left"].set_visible(False)
+    if vertical:
+        ax.set(xticks=[], xlabel="")
+    else:
+        ax.set(yticks=[], ylabel="")
+
+
+def histogram(
+    ax,
+    values,
+    bins=None,
+    *,
+    weights=None,
+    fill: bool = True,
+    log: bool = False,
+    vertical: bool = False,
+    stat: str = "density",
+    show_count_axis: bool = False,
+    **kwargs,
+) -> None:
+    """The one histogram style of the size-distribution figures: seaborn's poly
+    element, a line through the bin centers.
+
+    The rule for `fill`: fill a histogram that is alone on its axes. With more than
+    one histogram on the axes, fill the raw data and draw the fitted or simulated
+    histograms as lines (`fill=False`). Raw histograms that share axes with no fit are
+    lines.
+
+    With `log`, the value axis is log scale and array `bins` are edges in data units.
+    For counts that are already binned, pass the bin centers as `values` and the counts
+    as `weights`. The count axis has no spine, ticks or label unless
+    `show_count_axis`. The label of the value axis of `ax` stays."""
+    label = ax.get_ylabel() if vertical else ax.get_xlabel()
+    if fill:
+        kwargs.setdefault("alpha", 0.4)
+        kwargs.setdefault("linewidth", 1)
+    else:
+        kwargs.setdefault("linewidth", 1.5)
+    if bins is None:
+        bins = "auto"
+    elif not isinstance(bins, (int, str)):
+        # A list: seaborn 0.13.2 with weights compares `bins` to "auto", which fails
+        # for an array.
+        bins = list(np.log10(bins) if log else np.asarray(bins))
+    # Seaborn takes the weights only as a column of `data`.
+    frame = pd.DataFrame({"value": np.asarray(values)})
+    if weights is not None:
+        frame["weight"] = np.asarray(weights)
+    sns.histplot(
+        frame,
+        **({"y": "value"} if vertical else {"x": "value"}),
+        weights=None if weights is None else "weight",
+        bins=bins,
+        log_scale=log,
+        stat=stat,
+        element="poly",
+        fill=fill,
+        ax=ax,
+        **kwargs,
+    )
+    (ax.set_ylabel if vertical else ax.set_xlabel)(label)
+    if not show_count_axis:
+        hide_count_axis(ax, vertical)
+
+
 def multi_density_histplot(data, y, bins, ax):
     """The density of single- and multi-input spines along `y`."""
     sns.histplot(
@@ -396,3 +464,40 @@ def add_skeleton(
             lines.set_clim(*clim)
     ax.add_collection(lines)
     return lines
+
+
+def joint_axes(n: int, width: float = 4):
+    """`n` joint axes in a row on shared x and y, each with a top and a right
+    marginal axes."""
+    fig, axs = plt.subplots(
+        1, n, figsize=(width * n, width), sharex=True, sharey=True, squeeze=False
+    )
+    fig.subplots_adjust(wspace=0.5)
+    joints = []
+    for ax in axs[0]:
+        top = ax.inset_axes([0, 1.04, 1, 0.25], sharex=ax)
+        right = ax.inset_axes([1.04, 0, 0.25, 1], sharey=ax)
+        for marginal in (top, right):
+            marginal.tick_params(labelbottom=False, labelleft=False)
+            marginal.spines[["top", "right"]].set_visible(False)
+        joints.append((ax, top, right))
+    return fig, joints
+
+
+def hide_marginal_labels(joints):
+    """Hide the tick labels of the marginals. Call it after the scales are set,
+    because a new scale makes new tick labels."""
+    for _, top, right in joints:
+        for marginal in (top, right):
+            marginal.tick_params(which="both", labelbottom=False, labelleft=False)
+
+
+def log_edges(values, n: int = 60) -> np.ndarray:
+    """`n` bins, even in log, from the 0.1st to the 99.9th percentile of `values`."""
+    low, high = np.quantile(values, [0.001, 0.999])
+    return np.geomspace(low, high, n + 1)
+
+
+def log_r(x, y) -> float:
+    """The Pearson r of log x and log y."""
+    return pearsonr(np.log(x), np.log(y))[0]

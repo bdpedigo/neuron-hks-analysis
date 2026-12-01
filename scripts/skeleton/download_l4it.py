@@ -1,4 +1,4 @@
-"""Download the skeleton files of the L4 IT cells of `scratch/r2_11_4P_bimodality.py`
+"""Download the skeleton files of the L4 IT cells of `scripts/size_distributions/bimodality.py`
 to `L4IT_SKELETON_CACHE`, a folder of its own, so that it can be deleted in one step.
 
 The cells are the L4 IT (`meso_type`) cells with `MIN_SYNAPSES` or more synapses and
